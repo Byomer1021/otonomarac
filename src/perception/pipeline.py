@@ -1,8 +1,7 @@
 """Algi pipeline'i - katmanlarin bir araya getirildigi yer.
 
-Hafta 1'de sadece tespit katmani var. Sonraki haftalarda `process_frame`
-icine sirayla takip, derinlik, fuzyon, projeksiyon ve risk katmanlari
-eklenecek; `FrameResult` de o katmanlarin ciktilariyla buyuyecek.
+Sira: tespit, takip, olcum (mesafe), risk (sure). Derinlik ve segmentasyon
+yan katmanlar: mesafe ile sure onlara dayanmiyor, kapatilabiliyorlar.
 """
 
 from __future__ import annotations
@@ -17,6 +16,7 @@ from .bev import BEVProjector
 from .config import Config
 from .depth import DepthEstimator, fuse, normalize_for_display
 from .detection import Detection, YOLODetector
+from .ranging import Ranger
 from .risk import RiskEstimator
 from .segmentation import RoadSegmenter
 from .tracking import ObjectTracker
@@ -68,7 +68,7 @@ class PerceptionPipeline:
         )
         self.bev = (
             BEVProjector(self.config.bev, self.config.camera)
-            if self.config.bev.enabled and self.config.camera.road_quad
+            if self.config.bev.enabled and self.config.camera.calibrated
             else None
         )
         self.segmenter = (
@@ -76,10 +76,11 @@ class PerceptionPipeline:
             if self.config.segmentation.enabled
             else None
         )
-        # Risk, zemin konumuna dayaniyor: BEV yoksa hesaplanamaz.
+        self.ranger = Ranger(self.config.camera)
+        # Sure kutunun buyumesinden geliyor: takip ister, kalibrasyon istemez.
         self.risk = (
             RiskEstimator(self.config.risk)
-            if self.config.risk.enabled and self.bev is not None
+            if self.config.risk.enabled and self.tracker is not None
             else None
         )
 
@@ -88,7 +89,7 @@ class PerceptionPipeline:
         return describe_device(self.detector.device)
 
     def process_frame(self, frame: Frame) -> FrameResult:
-        """Tek kareyi isler. Yeni katmanlar bu metoda sirayla eklenecek."""
+        """Tek kareyi butun katmanlardan gecirir."""
         with self.profiler.stage("tespit"):
             detections = self._drop_bonnet_artifacts(
                 self.detector.detect(frame.image), frame.image.shape[0]
@@ -100,6 +101,9 @@ class PerceptionPipeline:
             with self.profiler.stage("takip"):
                 result.tracked = self.tracker.update(detections, frame.index)
                 result.trails = self.tracker.active_trails(result.tracked)
+
+        with self.profiler.stage("olcum"):
+            self.ranger.update(result.objects, frame.image.shape[:2])
 
         if self.depth is not None:
             with self.profiler.stage("derinlik"):
@@ -118,16 +122,11 @@ class PerceptionPipeline:
                         frame.image, result.road_mask
                     )
 
-        if self.bev is not None:
-            with self.profiler.stage("projeksiyon"):
-                self.bev.project(result.objects, frame.image.shape[:2])
-
         if self.risk is not None:
             with self.profiler.stage("risk"):
                 # Kare numarasi degil zaman damgasi: izlerin bir kismi
-                # okluzyonda kaybolup geri geliyor ve gozlemler arasi kare
-                # sayisi sabit degil.
-                self.risk.update(result.objects, frame.timestamp, self.bev.ego_offset_m)
+                # ortulup geri geliyor, gozlemler arasi kare sayisi sabit degil.
+                self.risk.update(result.objects, frame.timestamp, frame.image.shape[1])
 
         return result
 
@@ -139,9 +138,7 @@ class PerceptionPipeline:
         klipte tespitlerin %71'i kaput bolgesinde, hepsi arac sinifi, medyan
         guven 0.13; sehir icinde ayni oran %4.
 
-        Bunlar zaten haritaya ulasmiyordu - `BEVProjector.project` zemine
-        degme noktasi kaputun altinda kalanlari eliyor - ama takip onlara
-        kimlik harcayip istatistigi kirletiyordu.
+        Kalirlarsa takip onlara kimlik harcayip istatistigi kirletiyor.
 
         Olcut kutunun YARISI. Ilk surum kutunun tamaminin kaputun altinda
         kalmasini ariyordu ve neredeyse hicbir seyi elemedi: hayaletlerin ust
@@ -151,8 +148,7 @@ class PerceptionPipeline:
 
         Yarim esigi guvenli: zemine degme noktasi kaputla ortulen gercek bir
         arac kutusunun alt kenari cizgiye DAYANIR, yarisini gecmez. O arac
-        elenmez, kamera panelinde gorunmeye devam eder; yalnizca zemin konumu
-        uretilemez.
+        elenmez, boyu eninden hesaplanir (bkz. ranging.Ranger).
         """
         if self.config.camera.hood_top is None:
             return detections
@@ -171,7 +167,7 @@ class PerceptionPipeline:
         """Sonucu kare uzerine cizer ve cizilmis kareyi dondurur."""
         with self.profiler.stage("cizim"):
             canvas = result.frame.image.copy()
-            objects = result.objects
+            objects = [d for d in result.objects if d.conf >= self.config.visualize.min_confidence]
 
             # Izler kutulardan once cizilir; aksi halde kutu kenarlarinin
             # uzerinden gecip goruntuyu kirletir.
@@ -184,12 +180,12 @@ class PerceptionPipeline:
             if self.config.visualize.show_hud:
                 lines = [f"Kare {result.frame.index}  |  {result.frame.timestamp:5.2f}s"]
                 if self.tracker is None:
-                    lines.append(f"Nesne: {len(objects)}")
+                    lines.append(f"Nesne: {len(result.objects)}")
                 else:
                     # Iki sayinin birlikte artmasi saglikli; toplam kimlik
                     # aktif iz sabitken hizla buyuyorsa kimlik atlamasi var.
                     lines.append(
-                        f"Aktif iz: {len(objects)}  |  Toplam kimlik: {len(self.tracker.stats.frames_seen)}"
+                        f"Aktif iz: {len(result.objects)}  |  Toplam kimlik: {len(self.tracker.stats.frames_seen)}"
                     )
                 lines.append(f"Cihaz: {self.device_label}")
                 if fps is not None:
@@ -211,13 +207,12 @@ class PerceptionPipeline:
                 )
 
             if self.bev is not None:
-                shape = result.frame.image.shape[:2]
                 road = lane = None
                 if result.road_mask is not None:
-                    road = self.bev.warp_mask(result.road_mask, shape)
+                    road = self.bev.warp_mask(result.road_mask)
                 if result.lane_mask is not None:
-                    lane = self.bev.warp_mask(result.lane_mask, shape)
-                canvas = stack_panels(canvas, self.bev.render(result.objects, road, lane))
+                    lane = self.bev.warp_mask(result.lane_mask)
+                canvas = stack_panels(canvas, self.bev.render(objects, road, lane))
 
         result.rendered = canvas
         return canvas

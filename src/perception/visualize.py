@@ -47,7 +47,9 @@ def draw_detections(
     """Tespit kutularini ve etiketlerini kare uzerine cizer (yerinde degistirir)."""
     cfg = config or VisualizeConfig()
 
-    for det in detections:
+    # Yakin olan uzagin, riskli olan hepsinin ustune cizilir. Yoksa uzaktaki
+    # bir aracin etiketi onundeki aracin suresini kapatabiliyor.
+    for det in sorted(detections, key=lambda d: (d.risk in RISK_COLORS, d.xyxy[3])):
         x1, y1, x2, y2 = (int(round(v)) for v in det.xyxy)
         risk_color = RISK_COLORS.get(det.risk or "")
         color = risk_color or class_color(det.cls_id)
@@ -70,9 +72,12 @@ def _build_label(det: Detection, cfg: VisualizeConfig) -> str:
         parts.append(det.cls_name)
     if cfg.show_conf:
         parts.append(f"{det.conf:.2f}")
-    if det.depth is not None:
-        # Birim YOK. Bu deger goreli - tek kameradan mutlak mesafe olculemez.
-        # "m" yazmak kolay olurdu ama olmayan bir kesinlik iddia ederdi.
+    if det.distance_m is not None:
+        # Ondalik YOK: lazere karsi olculen medyan hata %6-8, yani 20 metrede
+        # bir bucuk metre. Ondalik yazmak olmayan bir kesinlik iddia ederdi.
+        parts.append(f"{det.distance_m:.0f}m")
+    elif det.depth is not None:
+        # Kalibrasyon yoksa birim de yok: bu deger goreli.
         parts.append(f"~{det.depth:.1f}")
     if det.ttc is not None:
         parts.append(f"TTC {det.ttc:.1f}s")

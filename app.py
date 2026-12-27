@@ -1,4 +1,4 @@
-"""Gradio arayuzu - Hugging Face Spaces icin (Hafta 7).
+"""Gradio arayuzu - Hugging Face Spaces icin.
 
 Ucretsiz katmanda GPU yok ve gercek zamanli calisma beklenmiyor; arayuz
 yuklenen videoyu cevrimdisi isleyip sonucu donduruyor. Ayarlarin gerekcesi
@@ -10,6 +10,7 @@ Yerel calistirma:
 
 from __future__ import annotations
 
+import filecmp
 import shutil
 import subprocess
 import sys
@@ -29,18 +30,21 @@ from perception.video_io import VideoReader, VideoWriter  # noqa: E402
 ROOT = Path(__file__).resolve().parent
 SPACES_CONFIG = ROOT / "configs" / "spaces.yaml"
 EXAMPLE = ROOT / "examples" / "maltepe.mp4"
+#: Ornek klibin kamerasi olculdu. Yuklenen videolar icin boyle bir bilgi YOK.
+EXAMPLE_CAMERA = ROOT / "configs" / "maltepe.yaml"
 
 #: Ucretsiz CPU katmaninda 15 saniyelik klip yaklasik bir dakikada bitiyor.
 #: Daha uzunu kullaniciyi tarayici sekmesinde bekletir.
 MAX_SECONDS = 15.0
 
-#: Ornek videonun kalibrasyonu. Kendi cekimimiz oldugu icin olculdu;
-#: yuklenen videolar icin boyle bir sey YOK - bkz. `_calibration_note`.
-EXAMPLE_CAMERA = {
-    "hood_top": 0.85,
-    "road_quad": [[0.4138, 0.8389], [0.6539, 0.8389], [0.5786, 0.7278], [0.4934, 0.7278]],
-}
-EXAMPLE_BEV = {"quad_width_m": 3.84, "quad_depth_m": 12.0}
+
+def _is_example(source: Path) -> bool:
+    """Yuklenen dosya depodaki ornek mi? Yola degil icerige bakilir.
+
+    Gradio ornegi de gecici klasorune kopyaliyor. v1 yollari karsilastiriyordu,
+    o yuzden canli demoda ornek bile yabanci video sayiliyor, harita acilmiyordu.
+    """
+    return EXAMPLE.exists() and filecmp.cmp(source, EXAMPLE, shallow=False)
 
 
 def _trim(source: Path, seconds: float, target: Path) -> Path:
@@ -64,25 +68,24 @@ def _build_config(is_example: bool, use_depth: bool, use_segmentation: bool) -> 
     config.segmentation = replace(config.segmentation, enabled=use_segmentation)
 
     if is_example:
-        # Kusbakisi harita yalnizca kalibrasyonu olcup bildigimiz videoda acilir.
-        config.camera = replace(config.camera, **EXAMPLE_CAMERA)
-        config.bev = replace(config.bev, enabled=True, **EXAMPLE_BEV)
+        # Metre ve harita yalnizca kamerasini olctugumuz videoda acilir.
+        config.camera = Config.load(EXAMPLE_CAMERA).camera
+        config.bev = replace(config.bev, enabled=True)
     return config
 
 
 def _calibration_note(is_example: bool) -> str:
     if is_example:
         return (
-            "**Kuşbakışı harita açık.** Bu örnek videonun kamerası kalibre edildi: "
-            "yol düzleminde dört nokta seçilip ölçek, kalibrasyonda kullanılmayan "
-            "bir referansla (araç genişliği) doğrulandı."
+            "**Mesafe ve harita açık.** Bu örnek klibin kamerası kalibre edildi. Odak "
+            "uzaklığı, ufuk ve kamera yüksekliği aynı kaydın 240 karesinden ölçüldü."
         )
     return (
-        "**Kuşbakışı harita kapalı.** Homografi kameraya ve montaja özgü dört nokta "
-        "ister; yüklediğin video için bu bilgi yok. Uydurma bir dörtgenle makul "
-        "görünen ama yanlış mesafeler üretmektense harita kapatıldı. Kendi videon "
-        "için kalibrasyon: `python scripts/calibrate_bev.py <video> --verify`.\n\n"
-        "Tespit, takip ve derinlik kameradan bağımsız çalışır."
+        "**Mesafe ve harita kapalı, çarpışma süresi açık.** Metre için kameranın odağı, "
+        "ufku ve yüksekliği gerekiyor, yüklediğin videoda bunlar bilinmiyor. Uydurma "
+        "değerlerle makul görünen ama yanlış mesafeler yazmaktansa kapatıldı. Süre ise "
+        "aracın görüntüde ne hızla büyüdüğünden çıkıyor ve hiçbirine ihtiyaç duymuyor.\n\n"
+        "Kendi kameranı ölçmek için: `python scripts/calibrate_camera.py <uzun kayıt>`."
     )
 
 
@@ -113,10 +116,10 @@ def _encode_for_web(source: Path, fps: float) -> Path:
 def process(video, use_depth, use_segmentation, progress=gr.Progress()):
     """Videoyu isler ve (cikti yolu, rapor) dondurur."""
     if not video:
-        return None, "Once bir video yukle ya da ornegi sec."
+        return None, "Önce bir video yükle ya da örneği seç."
 
     source = Path(video)
-    is_example = source.resolve() == EXAMPLE.resolve()
+    is_example = _is_example(source)
     workdir = Path(tempfile.mkdtemp(prefix="otonomarac_"))
     clipped = _trim(source, MAX_SECONDS, workdir / "clip.mp4")
     output = workdir / "sonuc.mp4"
@@ -154,7 +157,7 @@ def process(video, use_depth, use_segmentation, progress=gr.Progress()):
         progress(0.99, desc="Video kodlaniyor")
         output = _encode_for_web(output, meta.fps)
     except Exception as exc:  # kullaniciya ham traceback gosterme
-        return None, f"Islem basarisiz oldu: {exc}"
+        return None, f"İşlem başarısız oldu: {exc}"
 
     elapsed = time.perf_counter() - started
     return str(output), _report(pipeline, config, elapsed, is_example, written)
@@ -186,32 +189,32 @@ def _report(
 
 
 DESCRIPTION = f"""
-Tek bir öne bakan kameradan sürüş sahnesini çözümleyen algı yığını:
-**tespit → takip → derinlik → kuşbakışı projeksiyon → çarpışmaya kalan süre**,
-üzerine sürülebilir alan segmentasyonu.
+Öne bakan tek bir kameradan sürüş sahnesini çözümler:
+**tespit → takip → mesafe → çarpışmaya kalan süre**, yanında kuşbakışı harita ve
+sürülebilir alan. Mesafe ve süre KITTI'nin lazer ölçümlerine karşı sınandı.
 
-Ücretsiz CPU katmanında çalışıyor, gerçek zamanlı değil — video yüklenir,
-çevrimdışı işlenir, sonuç döner. İlk **{MAX_SECONDS:.0f} saniye** işlenir.
-Model ağırlıkları ilk çalıştırmada indiğinden o çalıştırma daha uzun sürer.
+GPU olmadan çalışıyor, gerçek zamanlı değil. Video yüklenir, çevrimdışı işlenir,
+sonuç döner. İlk **{MAX_SECONDS:.0f} saniye** işlenir. Model ağırlıkları ilk
+çalıştırmada indiğinden o çalıştırma daha uzun sürer.
 
-Kod ve mühendislik günlüğü: [github.com/Byomer1021/otonomarac](https://github.com/Byomer1021/otonomarac)
+Kod ve ölçümler: [github.com/Byomer1021/otonomarac](https://github.com/Byomer1021/otonomarac)
 """
 
 
 def build_ui() -> gr.Blocks:
-    with gr.Blocks(title="Otonomaraç — Sürüş Algısı") as demo:
-        gr.Markdown("# Otonomaraç — Tek Kameradan Sürüş Algısı")
+    with gr.Blocks(title="Otonomaraç: Sürüş Algısı") as demo:
+        gr.Markdown("# Otonomaraç: Tek Kameradan Sürüş Algısı")
         gr.Markdown(DESCRIPTION)
 
         with gr.Row():
             with gr.Column(scale=1):
                 video_in = gr.Video(label="Sürüş videosu", sources=["upload"])
-                depth_cb = gr.Checkbox(value=True, label="Derinlik (nesne başına göreli mesafe)")
+                depth_cb = gr.Checkbox(value=False, label="Derinlik modeli (göreli, yavaş, mesafe ona dayanmıyor)")
                 seg_cb = gr.Checkbox(value=True, label="Sürülebilir alan segmentasyonu")
                 run_btn = gr.Button("İşle", variant="primary")
                 if EXAMPLE.exists():
                     gr.Examples(
-                        examples=[[str(EXAMPLE), True, True]],
+                        examples=[[str(EXAMPLE), False, True]],
                         inputs=[video_in, depth_cb, seg_cb],
                         label="Örnek: Maltepe, İstanbul (kalibre edilmiş)",
                     )

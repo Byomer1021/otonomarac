@@ -42,8 +42,8 @@ VULNERABLE_CLASSES: frozenset[int] = frozenset({0, 1})
 class Detection:
     """Tek bir kareye ait tek bir tespit.
 
-    Sonraki haftalarda buyuyecek alanlar simdiden None olarak duruyor:
-    `track_id` Hafta 2'de, `depth` Hafta 3'te, `bev_xy` Hafta 4'te dolar.
+    Katmanlar sirayla dolduruyor: takip `track_id`'yi, olcum `tall`,
+    `distance_m` ve `bev_xy`'yi, risk `ttc` ve `risk`'i. Dolmamis alan None.
     """
 
     #: (x1, y1, x2, y2) piksel koordinatlari
@@ -51,7 +51,13 @@ class Detection:
     conf: float
     cls_id: int
     track_id: int | None = None
+    #: Derinlik modelinin goreli okumasi. Birimsiz, yalniz siralama icin.
     depth: float | None = None
+    #: Goruntudeki boyu (piksel). Alti kaputun arkasindaysa eninden hesaplanir.
+    tall: float | None = None
+    #: Kameradan uzaklik (metre). Kamera kalibre degilse None.
+    distance_m: float | None = None
+    #: Haritadaki yeri: (saga, ileri), metre, kamera orijinde.
     bev_xy: tuple[float, float] | None = None
     #: Carpismaya kalan sure (saniye). Hesaplanamadiysa None - bkz. risk.py.
     ttc: float | None = None

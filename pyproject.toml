@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "perception"
-version = "0.1.0"
+version = "2.0.0"
 description = "Tek kamera tabanli surus sahnesi algilama ve kusbakisi haritalama sistemi"
 readme = "README.md"
 license = "MIT"

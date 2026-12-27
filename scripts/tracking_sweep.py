@@ -51,6 +51,8 @@ def run_one(video: Path, base: Config, det_over: dict, trk_over: dict) -> dict[s
     config.video = replace(base.video, input=str(video))
     config.detection = replace(base.detection, **det_over)
     config.tracking = replace(base.tracking, **trk_over)
+    # Takibi etkilemeyen agir katman kapali, yoksa sure tablosu onu olcer.
+    config.segmentation = replace(base.segmentation, enabled=False)
 
     # Zamanlayici pipeline kurulduktan SONRA baslar. Kurulum agirlik indirme
     # ve CUDA warmup iceriyor; bunlar olcume karisirsa ilk deney ve ilk kez
