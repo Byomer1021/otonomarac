@@ -1066,3 +1066,60 @@ Sekiz hafta sonra ölçüm bunu doğruladı ve zincirin tamamını gösterdi.
 Gereken daha kararlı bir dayanak noktası; kutunun alt kenarı yerine tekerlek
 teması gibi gürültüye daha az duyarlı bir referans. `v2` listesine yazıldı.
 
+---
+
+## Sürüm 2 (Aralık 2026)
+
+Sekizinci haftanın sonunda `v2` listesine kutunun alt kenarı yerine daha kararlı bir dayanak noktası
+yazılmıştı. Bu bölüm onu anlatıyor.
+
+### Önce doğrusu lazımdı
+
+Sekiz hafta boyunca mesafenin ne kadar *zıpladığını* ölçtüm, ne kadar *yanlış* olduğunu hiç ölçemedim. KITTI
+bunun için indirildi. Bir sürüşün arşivi iki gigabayta kadar çıkıyor ama ölçüm için sol kamera ve elle
+çizilmiş 3B kutular yetiyor. Sunucu parça parça indirmeye izin verdiğinden `fetch_kitti.py` zip'in içinden
+yalnızca o klasörleri alıyor. On altı sürüş, 5 GB.
+
+Altı sürüş yöntemi seçmek için ayrıldı, onu test için. Ayrımı hiçbir tahmin üretmeden yaptım.
+
+### İlk ölçüm sürüm 1'in formülünü bozdu
+
+Süreler gerçeğin yaklaşık üçte ikisi çıkıyordu. Zıplamadan değil, sistematik olarak. Sebep haritanın
+başlangıcıydı: mesafe kameradan değil, kalibrasyon dörtgeninin yakın kenarından ölçülüyordu. README'nin
+öne çıkardığı "TTC ölçek belirsizliğinden etkilenmez" cümlesi bu yüzden yanlıştı. Ölçek sadeleşir, kayma
+sadeleşmez.
+
+### Denenenler
+
+| Yöntem | Geliştirme sürüşlerinde mesafe hatası |
+|---|---|
+| Zemine değen satır, doğru kamerayla | %10,8 |
+| Depth Anything metrik | %37,1 |
+| Depth Anything, yola ölçeklenmiş | %7,2 |
+| Aracın boyu | %7,6 |
+
+Derinlik modeli mesafede hafif öndeydi. Yine de boyu seçtim, çünkü süreyi asıl o çözüyor ve ikinci bir ağ
+istemiyor. Test sürüşlerinde sıra tersine döndü: %7,9'a karşı %6,8.
+
+### Kamera artık varsayılmıyor
+
+Dörtgenin 12 metre olduğu varsayımı iki kamerada iki ayrı yöne yanlışmış. Maltepe'de doğrusu 17,3 metre,
+İstanbul'da 3,7. "Boylamsal ölçek görüntüden belirlenemez" de doğru değildi. Araçların eninden belirlenemez,
+ama duvarların ve direklerin eğiminden belirlenir.
+
+### Demoda yıllanmış bir hata
+
+Canlı demoda örnek klibi çalıştırınca harita çıkmıyordu. Gradio örnek dosyayı kendi geçici klasörüne
+kopyalıyor, kod ise yolu depodaki dosyanın yoluyla karşılaştırıyordu. Yani demo yayına girdiği günden beri
+README'nin anlattığı haritayı kimse görmemişti. Demo dışarıdan, gerçek bir istemciyle çağrılınca ortaya
+çıktı. O hata artık bir testle korunuyor.
+
+### Test sonucu
+
+Test sürüşleri yöntem bittikten sonra bir kez puanlandı. 348 araçta mesafe hatası %6,8, süre isabeti %69,
+gereken 23 uyarının 20'si verildi. Ayrıntısı [hata-analizi.md](hata-analizi.md) içinde.
+
+### Sırada ne var
+
+Gece. Karanlık şehirde süreler hâlâ kullanılamaz ve bunu formül çözmez, gece görüntüsüyle eğitilmiş bir
+dedektör ister.
