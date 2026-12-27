@@ -47,12 +47,8 @@ IGNORE = ["*__pycache__*", "*.pyc"]
 #: Depodaki requirements.txt torch icermiyor - yerelde platforma gore ayri
 #: kuruluyor. Space'te bu bosluk birakilirsa pip, ultralytics uzerinden
 #: VARSAYILAN CUDA torch'unu ceker: CPU-only bir konteynere birkac gigabayt.
-EXTRA_REQUIREMENTS = [
-    "--extra-index-url https://download.pytorch.org/whl/cpu",
-    "torch",
-    "torchvision",
-    "gradio>=4.44",
-]
+EXTRA_REQUIREMENTS = ["torch", "torchvision", "gradio"]
+CPU_INDEX = "--extra-index-url https://download.pytorch.org/whl/cpu"
 
 
 def _login_name() -> str:
@@ -87,10 +83,24 @@ def space_readme() -> str:
     Space baska bir gradio ile ayaga kalkar.
     """
     text = (ROOT / "docs" / "spaces-README.md").read_text(encoding="utf-8")
+    python = f'python_version: "{sys.version_info.major}.{sys.version_info.minor}"'
     return re.sub(
-        r"^sdk_version:.*$", f"sdk_version: {_gradio_version()}",
+        r"^sdk_version:.*$", f"sdk_version: {_gradio_version()}\n{python}",
         text, count=1, flags=re.MULTILINE,
     )
+
+
+def _pinned(line: str) -> str:
+    """`paket>=1.2` satirini yerelde kurulu surume sabitler, `+cu118` gibi yapi ekini atar.
+
+    Acik birakilan surum, Space yeniden kuruldugu gun ne cikmissa onu getirir.
+    torch 2.16 `torch.jit.script`i kaldirinca kardes projenin kurulumu boyle
+    kirildi. Demo, sinandigi surumlerle acilsin.
+    """
+    from importlib.metadata import version
+
+    name = re.match(r"[A-Za-z0-9_.-]+", line)[0]
+    return f"{name}=={version(name).split('+')[0]}"
 
 
 def space_requirements() -> str:
@@ -105,7 +115,7 @@ def space_requirements() -> str:
         if line.strip() and not line.startswith("#")
     ]
     header = "# Hugging Face Spaces icin uretildi - scripts/deploy_space.py"
-    return "\n".join([header] + base + [""] + EXTRA_REQUIREMENTS) + "\n"
+    return "\n".join([header, CPU_INDEX] + [_pinned(line) for line in base + EXTRA_REQUIREMENTS]) + "\n"
 
 
 def _matching_files() -> list[Path]:
