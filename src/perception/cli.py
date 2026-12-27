@@ -2,8 +2,8 @@
 
 Ornekler:
     python -m perception.cli --input data/test.mp4
-    python -m perception.cli --input data/test.mp4 --max-frames 100 --model yolov8s.pt
-    python -m perception.cli --config configs/default.yaml --input data/test.mp4
+    python -m perception.cli --input data/test.mp4 --max-frames 100 --model yolov8n.pt
+    python -m perception.cli --config configs/maltepe.yaml --input data/test.mp4
 """
 
 from __future__ import annotations
@@ -54,7 +54,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     depth = parser.add_argument_group("derinlik")
-    depth.add_argument("--no-depth", action="store_true", help="Derinlik katmanini kapat")
+    depth.add_argument("--depth", action=argparse.BooleanOptionalAction, default=None,
+                       help="Derinlik katmani. Mesafe ona dayanmiyor, varsayilan kapali")
     depth.add_argument("--depth-model", type=str, default=None, help="Depth Anything model adi")
     depth.add_argument("--depth-width", type=int, default=None, help="Derinlik modeli giris genisligi")
     depth.add_argument(
@@ -64,11 +65,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Derinligi kac karede bir hesapla (1 = her kare, GPU yukunu boler)",
     )
     depth.add_argument("--no-depth-panel", action="store_true", help="Derinlik panelini gizle")
-    depth.add_argument(
+
+    camera = parser.add_argument_group("kamera")
+    camera.add_argument(
         "--hood-top",
         type=float,
         default=None,
-        help="Kaputun basladigi satir, yukseklik orani (Maltepe: 0.85)",
+        help="Kaputun basladigi satir, yukseklik orani. Odak, ufuk ve yukseklik config "
+        "dosyasindan gelir (scripts/calibrate_camera.py olcer)",
     )
 
     segmentation = parser.add_argument_group("segmentasyon")
@@ -105,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
             "tracking.match_thresh": args.match_thresh,
             "tracking.trail_seconds": args.trail_seconds,
             "camera.hood_top": args.hood_top,
-            "depth.enabled": False if args.no_depth else None,
+            "depth.enabled": args.depth,
             "depth.model": args.depth_model,
             "depth.input_width": args.depth_width,
             "depth.every_n_frames": args.depth_every,

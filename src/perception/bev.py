@@ -1,148 +1,44 @@
-"""Kusbakisi projeksiyon - Yontem A, homografi (Hafta 4).
+"""Kusbakisi harita: nesnelerin yeri, gorulen yol ve serit boyasi.
 
-Yol duz bir duzlem kabul edilir. Goruntudeki dort nokta
-(`camera.road_quad`) zemin duzlemindeki bir dikdortgenin koseleri sayilir ve
-aradaki perspektif donusum matrisi hesaplanir. Bir nesnenin kutusunun alt orta
-noktasi - zemine degdigi varsayilan yer - bu matrisle harita koordinatina
-cevrilir.
+Nesnelerin yeri `ranging.py`'den hazir geliyor. Burada hesaplanan tek sey yol
+yuzeyinin haritaya serilmesi. Yol duz bir duzlem kabul ediliyor ve kameranin
+odak uzakligi, ufku ve yuksekligi bilindigi icin goruntu satirindan yere giden
+homografi dogrudan yaziliyor.
 
-Yontem B (derinlik + kamera ic parametreleriyle 3B'ye tasima) ikinci asamada
-eklenip ikisi karsilastirilacak. Bu dosya yalnizca A'yi uygular.
+v1'de bu homografi elle secilmis dort noktadan kuruluyor, dortgenin boyu ise
+12 metre varsayiliyordu. Kesik serit cizgileriyle ve odak uzakligiyla
+sinaninca varsayim ikinci kamerada uc kat hatali cikti.
 
-Koordinat sistemi (metre):
+Koordinatlar metre, orijin kameranin altindaki yol noktasi:
 
-    x: aracin sagi pozitif, solu negatif
-    y: aracin ilerisi pozitif
-
-Ego aracin zemine degdigi nokta orijindir.
+    x: aracin sagi arti, solu eksi
+    y: aracin ilerisi arti
 """
 
 from __future__ import annotations
-
-from dataclasses import dataclass
 
 import cv2
 import numpy as np
 
 from .config import BEVConfig, CameraConfig
 from .detection import Detection
+from .ranging import RoadCamera
 
-
-@dataclass(frozen=True)
-class GroundPoint:
-    """Zemin duzlemindeki bir nokta (metre)."""
-
-    x: float
-    y: float
-
-    @property
-    def range_m(self) -> float:
-        """Ego araca olan duz mesafe."""
-        return float(np.hypot(self.x, self.y))
+#: On camdaki kameradan tampona kadar olan uzaklik, cizim icin (tipik deger, olcum degil).
+NOSE_M = 1.8
 
 
 class BEVProjector:
-    """Goruntu noktalarini zemin duzlemine yansitir ve harita cizer."""
+    """Yol maskesini zemine serer ve haritayi cizer."""
 
     def __init__(self, config: BEVConfig | None = None, camera: CameraConfig | None = None) -> None:
         self.config = config or BEVConfig()
         self.camera = camera or CameraConfig()
-
-        if self.camera.road_quad is None:
+        if not self.camera.calibrated:
             raise ValueError(
-                "camera.road_quad tanimli degil. Homografi icin yol duzleminde dort "
-                "nokta gerekiyor - scripts/calibrate_bev.py ile secin."
+                "Harita icin kameranin odagi, ufku ve yuksekligi gerekiyor - "
+                "scripts/calibrate_camera.py ile olcun."
             )
-        if len(self.camera.road_quad) != 4:
-            raise ValueError(f"road_quad 4 nokta olmali, {len(self.camera.road_quad)} verildi")
-
-        #: Homografi ilk kare geldiginde kurulur; kaynak noktalar oran olarak
-        #: saklandigi icin gercek piksel degerleri kare boyutuna bagli.
-        self._H: np.ndarray | None = None
-        self._frame_shape: tuple[int, int] | None = None
-
-    # ---------- kurulum ----------
-
-    def _ensure_homography(self, shape: tuple[int, int]) -> np.ndarray:
-        if self._H is not None and self._frame_shape == shape:
-            return self._H
-
-        height, width = shape
-        src = np.array(
-            [[u * width, v * height] for u, v in self.camera.road_quad], dtype=np.float32
-        )
-
-        # Hedef: gercek dunyada bir dikdortgen. Genislik serit isaretinden
-        # olculebiliyor, derinlik varsayim (bkz. BEVConfig.quad_depth_m).
-        half_w = self.config.quad_width_m / 2
-        depth = self.config.quad_depth_m
-        # Kaynak sirasi: yakin-sol, yakin-sag, uzak-sag, uzak-sol
-        dst = np.array(
-            [
-                [-half_w, 0.0],
-                [half_w, 0.0],
-                [half_w, depth],
-                [-half_w, depth],
-            ],
-            dtype=np.float32,
-        )
-
-        self._H = cv2.getPerspectiveTransform(src, dst)
-        self._frame_shape = shape
-        return self._H
-
-    # ---------- projeksiyon ----------
-
-    def to_ground(self, points: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
-        """(N,2) goruntu noktasini (N,2) zemin koordinatina (metre) cevirir."""
-        if len(points) == 0:
-            return np.zeros((0, 2), dtype=np.float32)
-
-        H = self._ensure_homography(shape)
-        pts = np.asarray(points, dtype=np.float32).reshape(-1, 1, 2)
-        return cv2.perspectiveTransform(pts, H).reshape(-1, 2)
-
-    def project(self, detections: list[Detection], shape: tuple[int, int]) -> list[Detection]:
-        """Her tespitin zemine degme noktasini haritaya tasir (yerinde degistirir).
-
-        Kaputun altina dusen temas noktalari gecersiz sayilir: o piksel yolu
-        degil aracin kendi kaputunu gosterir, dolayisiyla homografi oradan
-        anlamli bir zemin konumu uretemez.
-        """
-        if not detections:
-            return detections
-
-        height = shape[0]
-        hood_row = height * self.camera.hood_top if self.camera.hood_top is not None else height
-
-        usable: list[Detection] = []
-        contacts: list[tuple[float, float]] = []
-        for det in detections:
-            cx, cy = det.bottom_center
-            if cy > hood_row:
-                det.bev_xy = None
-                continue
-            usable.append(det)
-            contacts.append((cx, cy))
-
-        if not usable:
-            return detections
-
-        ground = self.to_ground(np.array(contacts, dtype=np.float32), shape)
-        for det, (gx, gy) in zip(usable, ground):
-            # Negatif y, kalibrasyon dortgeninin gerisi demek - ego araca yakin
-            # nesneler burada. Homografi ayni duzlem uzerinde kisa bir
-            # ekstrapolasyon yapiyor, bu gecerli; ama sinirsiz degil.
-            # Uzak uctaki sinir ise ufka yaklastikca projeksiyonun hizla
-            # bozulmasindan geliyor - orada uretilen deger olculmus sayilmamali.
-            if not -self.config.range_behind_m <= gy <= self.config.max_range_m:
-                det.bev_xy = None
-            else:
-                det.bev_xy = (float(gx), float(gy))
-
-        return detections
-
-    # ---------- cizim ----------
 
     @property
     def canvas_size(self) -> tuple[int, int]:
@@ -155,7 +51,7 @@ class BEVProjector:
         """Zemin koordinatini harita pikseline cevirir.
 
         Harita yukari dogru ilerlemeyi gosterir. Alt kenar y = -range_behind_m,
-        yani referans satirinin gerisi de gorunur.
+        yani ego aracin kameradan geride kalan kismi da gorunur.
         """
         w, h = self.canvas_size
         px = w / 2 + x_m * self.config.px_per_m
@@ -175,37 +71,23 @@ class BEVProjector:
             dtype=np.float32,
         )
 
-    def warp_mask(self, mask: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
+    def warp_mask(self, mask: np.ndarray) -> np.ndarray:
         """Goruntu duzlemindeki bir maskeyi harita duzlemine tasir.
 
-        Iki donusum zincirleniyor: once homografi (goruntu -> zemin, metre),
-        sonra afin olcekleme (zemin -> harita pikseli). Tek matris olarak
-        birlestirilip bir kez warp uygulaniyor - maskeyi once metreye, sonra
-        piksele tasimak iki kez ornekleme demek olurdu.
+        Homografi (goruntu -> zemin, metre) ile afin olcekleme (zemin -> harita
+        pikseli) tek matriste birlestirilip bir kez uygulaniyor. Maskeyi once
+        metreye, sonra piksele tasimak iki kez ornekleme demek olurdu.
         """
-        H = self._ensure_homography(shape)
-
-        # Ufka yakin satirlar once kirpiliyor. Olculdu: bu kalibrasyonda zemin
-        # 40 m goruntude v=497.6, 60 m ise v=492.3 - yani bes piksellik bir
-        # serit yirmi metreyi kapliyor. O satirlar warp edilirse harita ufuktan
-        # yayilan isinsal cizgilerle dolar ve olculmus gibi gorunen bir alan
-        # uydurulmus olur. Nesnelerde `max_range_m` ayni isi yapiyordu.
-        cutoff = self._row_for_range(self.config.max_range_m, shape)
+        camera = RoadCamera.of(self.camera, mask.shape[:2])
+        # Ufka yakin satirlar once kirpiliyor. Orada bes piksellik bir serit
+        # yirmi metreyi kapliyor, serilirse harita ufuktan yayilan isinlarla dolar.
         limited = mask.copy()
-        limited[: max(0, cutoff)] = 0
-
-        combined = self._canvas_matrix() @ H
+        limited[: max(0, int(np.ceil(camera.row(self.config.max_range_m))))] = 0
         w, h = self.canvas_size
         return cv2.warpPerspective(
-            limited, combined, (w, h), flags=cv2.INTER_NEAREST, borderValue=0
+            limited, self._canvas_matrix() @ camera.to_ground(), (w, h),
+            flags=cv2.INTER_NEAREST, borderValue=0,
         )
-
-    def _row_for_range(self, range_m: float, shape: tuple[int, int]) -> int:
-        """Verilen zemin mesafesine denk gelen goruntu satiri."""
-        H = self._ensure_homography(shape)
-        point = np.array([[[0.0, float(range_m)]]], dtype=np.float32)
-        row = cv2.perspectiveTransform(point, np.linalg.inv(H))[0][0][1]
-        return int(np.ceil(row))
 
     def render(
         self,
@@ -225,7 +107,7 @@ class BEVProjector:
         w, h = self.canvas_size
         canvas = np.full((h, w, 3), 22, dtype=np.uint8)
 
-        # Sürülebilir alan en altta: uzerine izgara, sonra nesneler gelir.
+        # Surulebilir alan en altta: uzerine izgara, sonra nesneler gelir.
         if road_mask is not None:
             canvas[road_mask > 0] = (38, 52, 40)
         if lane_mask is not None:
@@ -234,7 +116,7 @@ class BEVProjector:
             self._draw_legend(canvas, road_mask is not None, lane_mask is not None)
 
         self._draw_grid(canvas)
-        self._draw_ego(canvas, self.ego_offset_m)
+        self._draw_ego(canvas)
 
         for det in detections:
             if det.bev_xy is None:
@@ -306,17 +188,9 @@ class BEVProjector:
             )
             distance += step
 
-        # Orijin cizgisi: kalibrasyon dortgeninin yakin kenari. Mesafeler
-        # buradan olculuyor, aracin burnundan degil - ikisi arasindaki fark
-        # olculmedi, o yuzden cizgi acikca isaretleniyor.
-        _, py0 = self.to_canvas(0.0, 0.0)
-        cv2.line(canvas, (0, py0), (w, py0), (90, 90, 100), 1, cv2.LINE_AA)
-        cv2.putText(canvas, "0m ref", (4, py0 - 4),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.34, (140, 140, 150), 1, cv2.LINE_AA)
-
         # Serit genisliginde dikey referanslar: haritadaki yanal olcegi
         # gozle dogrulamayi mumkun kilar.
-        lane = self.config.quad_width_m
+        lane = self.config.lane_width_m
         offset = lane / 2
         while offset <= self.config.range_side_m:
             for sign in (-1, 1):
@@ -324,36 +198,12 @@ class BEVProjector:
                 cv2.line(canvas, (px, 0), (px, h), line, 1)
             offset += lane
 
-    @property
-    def ego_offset_m(self) -> float:
-        """Kameranin zemin duzlemindeki yanal konumu (metre).
-
-        Koordinat orijini, kalibrasyon dortgeninin yakin kenarinin ORTASI -
-        yani seridin ortasi, aracin konumu degil. Kamera bu noktanin tam
-        uzerinde olmak zorunda degil; gercek konumu, goruntunun orta
-        sutununun yakin satirdaki zemin karsiligidir.
-
-        Boylamsal konum (ego'nun y'si) ayni sekilde bilinmiyor ve bilinemez:
-        dortgenin yakin kenarinin araca uzakligi olculmedi. Harita bu yuzden
-        "yakin referans satirindan itibaren" mesafe gosteriyor.
-        """
-        if self._frame_shape is None:
-            return 0.0
-        height, width = self._frame_shape
-        near_row = max(v for _, v in self.camera.road_quad) * height
-        ground = self.to_ground(
-            np.array([[width / 2, near_row]], dtype=np.float32), self._frame_shape
-        )
-        return float(ground[0][0])
-
-    def _draw_ego(self, canvas: np.ndarray, offset_m: float = 0.0) -> None:
-        """Ego araci haritanin altina, gercek yanal konumuna yerlestirir."""
-        h, w = canvas.shape[:2]
-        half = max(2, int(round(0.9 * self.config.px_per_m)))   # ~1.8 m genislik
-        length = max(3, int(round(4.2 * self.config.px_per_m))) # ~4.2 m boy
-        cx, _ = self.to_canvas(offset_m, 0.0)
-        cv2.rectangle(canvas, (cx - half, h - length), (cx + half, h - 1), (200, 200, 205), -1)
-        cv2.rectangle(canvas, (cx - half, h - length), (cx + half, h - 1), (60, 60, 66), 1)
-        # Aracin ilerleme ekseni: yanal konumun dogru olup olmadigini gozle
-        # dogrulamak icin referans.
-        cv2.line(canvas, (cx, 0), (cx, h - length), (70, 70, 78), 1, cv2.LINE_AA)
+    def _draw_ego(self, canvas: np.ndarray) -> None:
+        """Ego araci haritanin altina yerlestirir. Orijin kamera, burun onun onunde."""
+        cx, nose = self.to_canvas(0.0, NOSE_M)
+        half = max(2, int(round(0.9 * self.config.px_per_m)))
+        h = canvas.shape[0]
+        cv2.rectangle(canvas, (cx - half, nose), (cx + half, h - 1), (200, 200, 205), -1)
+        cv2.rectangle(canvas, (cx - half, nose), (cx + half, h - 1), (60, 60, 66), 1)
+        # Aracin ilerleme ekseni: yanal konumu gozle dogrulamak icin referans.
+        cv2.line(canvas, (cx, 0), (cx, nose), (70, 70, 78), 1, cv2.LINE_AA)

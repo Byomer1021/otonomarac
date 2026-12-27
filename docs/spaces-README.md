@@ -10,14 +10,17 @@ pinned: false
 license: mit
 ---
 
-# Otonomaraç — Tek Kameradan Sürüş Algısı
+# Otonomaraç: tek kameradan sürüş algısı
 
-Tek bir öne bakan kameradan sürüş sahnesini çözümleyen algı yığını:
-tespit → takip → derinlik → kuşbakışı projeksiyon → çarpışmaya kalan süre,
-üzerine sürülebilir alan segmentasyonu.
+Öne bakan tek bir kameradan araçları bulup takip ediyor, her birinin kaç metre ötede olduğunu ve
+çarpışmaya kaç saniye kaldığını yazıyor. Yanına sürülebilir alanı ve kuşbakışı haritayı çiziyor.
 
-Ücretsiz CPU katmanında çalışır, gerçek zamanlı değildir: video yüklenir,
-çevrimdışı işlenir, sonuç döner.
+Mesafe için derinlik ağı kullanmıyor. Aracın boyu bir kez ölçülüyor, sonrasında aracın kendisi cetvel
+oluyor. Süre ise aracın görüntüde ne hızla büyüdüğünden çıkıyor, yani metreye ihtiyacı yok. İkisi de
+KITTI'nin lazeriyle ölçüldü: mesafe hatasının medyanı %6,8, sürelerin %69'u gerçeğin %20 yakınında.
 
-Kaynak kod ve mühendislik günlüğü:
+Ücretsiz CPU katmanında çalışıyor ve gerçek zamanlı değil. Video yükleniyor, ilk 15 saniyesi çevrimdışı
+işleniyor, sonuç dönüyor.
+
+Bu bir araştırma demosudur, araçta kullanılmak için değildir. Kaynak kod, ölçümler ve günlük:
 [github.com/Byomer1021/otonomarac](https://github.com/Byomer1021/otonomarac)

@@ -1,6 +1,7 @@
 """Derinlik yeniden kullaniminin nesne basina hataya etkisini olcer (Hafta 3).
 
-`depth.every_n_frames` GPU yukunu dogrudan boluyor, ama bedeli olculmeden
+Derinlik katmani v2'de varsayilan olarak kapali. Acacak olan icin:
+`depth.every_n_frames` yuku dogrudan boluyor, ama bedeli olculmeden
 varsayilan yapilamaz. Betik ayni kareler uzerinde k=1 (her kare) sonucunu
 referans alip k>1 sonuclariyla karsilastirir.
 
@@ -33,7 +34,8 @@ def collect(video: Path, base: Config, stride: int, frames: int) -> dict[tuple[i
     config.camera = replace(base.camera)
     config.detection = replace(base.detection)
     config.tracking = replace(base.tracking)
-    config.depth = replace(base.depth, every_n_frames=stride, show_panel=False)
+    config.depth = replace(base.depth, enabled=True, every_n_frames=stride, show_panel=False)
+    config.segmentation = replace(base.segmentation, enabled=False)
     config.visualize = replace(base.visualize)
 
     pipeline = PerceptionPipeline(config)

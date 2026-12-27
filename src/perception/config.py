@@ -1,9 +1,8 @@
 """Pipeline yapilandirmasi.
 
-YAML dosyasindan okunur, CLI argumanlariyla ezilebilir. Her hafta yeni bir
-katman eklendikce buraya yeni bir alt-config dataclass'i eklenecek
-(TrackingConfig, DepthConfig, BEVConfig, RiskConfig ...) ve `Config` icine
-alan olarak yazilacak - baska bir yeri degistirmek gerekmez.
+Varsayilanlar burada. YAML dosyasi yalnizca farkli olani yazar, CLI argumanlari
+onu da ezer. `configs/default.yaml` bu varsayilanlarin okunabilir listesidir,
+ikisinin ayni kaldigini `tests/test_config.py` denetler.
 """
 
 from __future__ import annotations
@@ -34,7 +33,7 @@ class VideoConfig:
 class DetectionConfig:
     """YOLO tespit katmani ayarlari."""
 
-    model: str = "yolov8n.pt"
+    model: str = "yolov8s.pt"
     #: Kasitli olarak dusuk. ByteTrack ikinci eslestirme asamasinda dusuk
     #: guvenli tespitleri kayip izleri kurtarmak icin kullanir; detektor
     #: burada agresif filtrelerse o asama bos kalir. Ciktiyi asil temizleyen
@@ -55,7 +54,9 @@ class DetectionConfig:
 class CameraConfig:
     """Kaynak kameraya ozgu geometri bilgileri.
 
-    Hafta 4'te homografi kaynak noktalari da buraya eklenecek.
+    Dort sayi da `scripts/calibrate_camera.py` ile uzun bir kayittan olculuyor.
+    Piksel degil oran olarak duruyorlar, isleme boyutu degisince bozulmasin diye.
+    Verilmezse mesafe ve harita uretilmez, carpisma suresi yine uretilir.
     """
 
     #: Kaputun/torpidonun basladigi satir, goruntu yuksekliginin orani olarak.
@@ -64,25 +65,33 @@ class CameraConfig:
     #: Maltepe cekimi icin olculen deger: 915/1080 = 0.85. None = kaput yok.
     hood_top: float | None = None
 
-    #: Yol duzlemi uzerinde secilmis dort nokta - homografinin kaynagi.
-    #: Sira: yakin-sol, yakin-sag, uzak-sag, uzak-sol (saat yonu).
-    #: Piksel degil ORAN olarak saklanir (genislik/yukseklik kesri), boylece
-    #: isleme cozunurlugu degistiginde kalibrasyon bozulmaz.
-    #: Bu dortgen gercek dunyada bir dikdortgen kabul edilir; kenar
-    #: uzunluklari BEVConfig.quad_width_m / quad_depth_m ile verilir.
-    road_quad: list[list[float]] | None = None
+    #: Odak uzakligi, goruntu GENISLIGININ orani.
+    focal: float | None = None
+    #: Ufkun satiri, goruntu YUKSEKLIGININ orani.
+    horizon: float | None = None
+    #: Aracin gittigi yonun sutunu, goruntu genisliginin orani.
+    center: float = 0.5
+    #: Kameranin yerden yuksekligi (metre).
+    height_m: float | None = None
+
+    @property
+    def calibrated(self) -> bool:
+        return None not in (self.focal, self.horizon, self.height_m)
 
 
 @dataclass
 class DepthConfig:
-    """Monokuler derinlik tahmini (Depth Anything V2).
+    """Monokuler derinlik tahmini (Depth Anything V2). Varsayilan olarak kapali.
 
     Model GORELI ters derinlik (disparity) uretir: buyuk deger = yakin.
-    Mutlak mesafe tek kameradan olculemez; olcek Hafta 5'te sabit bir
-    referansla kalibre edilecek.
+
+    v1'in en pahali katmaniydi. KITTI'de lazere karsi olculunce mesafeye
+    katkisinin yok denecek kadar az oldugu cikti (docs/hata-analizi.md), o yuzden
+    mesafe artik ona dayanmiyor. Kalibrasyonu olmayan videoda nesneleri
+    yakindan uzaga siralamak ya da haritayi gormek icin acilabilir.
     """
 
-    enabled: bool = True
+    enabled: bool = False
     #: Small / Base / Large - hiz ve dogruluk arasindaki secim
     model: str = "depth-anything/Depth-Anything-V2-Small-hf"
     device: str = "auto"
@@ -146,40 +155,24 @@ class TrackingConfig:
 
 @dataclass
 class BEVConfig:
-    """Kusbakisi (bird's eye view) projeksiyon ayarlari.
-
-    Yontem A - homografi: yol duz bir duzlem kabul edilir ve goruntudeki dort
-    nokta zemin duzlemindeki karsiliklariyla eslestirilir. Derinlik modeline
-    hic ihtiyac duymaz, hizli ve kararlidir; yol egimliyse bozulur.
-    """
+    """Kusbakisi harita ayarlari. Orijin kameranin altindaki yol noktasi."""
 
     enabled: bool = True
 
-    #: camera.road_quad'in gercek dunyadaki genisligi. Serit genisligi
-    #: referans alinir - Turkiye'de tipik olarak 3.5 m.
-    quad_width_m: float = 3.5
-    #: camera.road_quad'in gercek dunyadaki derinligi.
-    #: DIKKAT: bu bir VARSAYIM. Genislik serit isaretinden olculebiliyor ama
-    #: derinlik icin goruntude bilinen bir referans yok. Yanlissa haritadaki
-    #: mesafeler tek bir katsayiyla olceklenmis olur - siralamayi ve yanal
-    #: konumu bozmaz, mutlak mesafeyi bozar. Hafta 5'te kalibre edilecek.
-    quad_depth_m: float = 12.0
-
-    #: Haritada gosterilecek alan (referans satirindan ileri, ve iki yana).
-    range_ahead_m: float = 35.0
+    #: Haritada gosterilecek alan (kameradan ileri, ve iki yana).
+    range_ahead_m: float = 40.0
     range_side_m: float = 12.0
-    #: Referans satirinin GERISI. Koordinat orijini kalibrasyon dortgeninin
-    #: yakin kenari; ego arac bunun birkac metre gerisinde ve yakindaki
-    #: araclarin zemine degme noktasi da bu bolgeye duser. Gosterilmezse
-    #: haritanin en dolu kismi kaybolur.
-    range_behind_m: float = 7.0
+    #: Kameranin gerisi. Yalnizca ego aracin cizimi icin.
+    range_behind_m: float = 3.0
     #: Harita cozunurlugu.
     px_per_m: float = 12.0
 
-    #: Zemin cizgilerinin araligi (metre).
+    #: Zemin cizgilerinin araligi (metre) ve seritlerin genisligi.
     grid_step_m: float = 5.0
-    #: Bu mesafenin otesindeki nesneler haritaya cizilmez - homografi
-    #: uzakta hizla bozulur ve orada uretilen konum guvenilmez.
+    lane_width_m: float = 3.5
+    #: Yol maskesi bundan uzaga serilmez: 40 metreden sonra tek bir goruntu
+    #: satiri birkac metreyi kapliyor. Nesneler maskeden bagimsiz, onlarin yeri
+    #: kutu boyundan geliyor.
     max_range_m: float = 40.0
 
 
@@ -212,19 +205,21 @@ class RiskConfig:
     #: Hiz tahmini icin gereken en az gozlem sayisi. Bunun altinda sayi
     #: uretilmez - iki noktadan cikarilan hiz gurultunun kendisidir.
     min_observations: int = 5
-    #: Hiz, son bu kadar saniyelik gecmise dogru fit edilerek cikarilir.
+    #: Gozlemler en az bu kadar saniyeye yayilmis olmali.
+    min_span_s: float = 0.4
+    #: Sure, son bu kadar saniyedeki kutu boylarina dogru uydurularak cikarilir.
     history_seconds: float = 1.2
+    #: Uydurmanin standart hatasi, degerin bu oranindan buyukse sure yazilmaz.
+    #: KITTI'nin gelistirme suruslerinde secildi: sinirsizken surelerin %61'i,
+    #: bu sinirla %68'i gercegin %20 yakininda. Bedeli, dogru olanlarin da
+    #: beste birinin yazilmamasi.
+    max_uncertainty: float = 0.2
 
     #: Bu esigin altindaki TTC "kritik", ikincisinin altindaki "uyari".
     ttc_critical_s: float = 2.0
     ttc_warning_s: float = 4.0
     #: Bundan buyuk TTC gosterilmez - anlamli bir uyari degil.
     ttc_max_s: float = 10.0
-
-    #: Yaklasma hizi bu degerin altindaysa TTC hesaplanmaz. Sifira yakin
-    #: hizda TTC sonsuza gider ve kucuk bir olcum gurultusu devasa ya da
-    #: negatif sayilar uretir.
-    min_closing_speed: float = 0.5
 
     #: Ego'nun guzergah koridorunun yari genisligi. Yalnizca bu koridordaki
     #: nesneler icin TTC uretilir.
@@ -233,23 +228,6 @@ class RiskConfig:
     #: 57'si kritik cikti - yol kenarindaki araclari carpisma riski sayan bir
     #: uyari sistemi ise yaramaz. Yanal kapi bunu eliyor.
     path_half_width_m: float = 1.7
-    #: Bu mesafenin altindaki nesne icin TTC uretilmez. Referans satirinin
-    #: dibindeki nesne yanimizdan geciyor olabilir, onumuze giriyor degil.
-    min_distance_m: float = 2.0
-
-    #: Hiz fitinin izin verilen en buyuk RMS artigi, mesafenin orani olarak.
-    #: Gercekten yaklasan bir nesnenin mesafe-zaman egrisi duz bir dogrudur;
-    #: artik buyukse olculen sey hareket degil gurultudur.
-    #: GEREKCESI: kismen ortulu bir aracin zemine degme noktasi gorunmez;
-    #: kutunun gorunen alt kenari gercek temas noktasinin ustunde kalir ve
-    #: homografi araci oldugundan uzaga koyar. Ortulme kare kare degistigi
-    #: icin mesafe ziplar ve devasa bir sahte yaklasma hizi uretir. Olculdu:
-    #: Duster'in arkasindaki bir arac 22 m'de 14 m/s yaklasiyor gorundu.
-    #: BEDELI: 0.04 esigi o sahte izi eliyor ama gercek uyarinin gozlemlerini
-    #: de 39'dan 21'e dusuruyor. Uyari yine tum yaklasma boyunca cikiyor,
-    #: sadece daha seyrek. Sahte kritik uyari uretmemek daha onemli sayildi.
-    max_fit_residual_ratio: float = 0.04
-
     #: Risk degerlendirmesi icin gereken en dusuk tespit guveni.
     #: `detection.conf` ByteTrack'in ikinci eslestirme turu icin bilincli
     #: olarak 0.05'te tutuluyor; o zayif kutular takibi ayakta tutmakta ise
@@ -267,6 +245,10 @@ class VisualizeConfig:
     show_class_name: bool = True
     show_hud: bool = True
     show_trails: bool = True
+    #: Bundan dusuk guvenli kutu cizilmez. Takip onlari kullanmaya devam eder,
+    #: ama `risk.min_confidence`in altinda sure de uretilmedigi icin ekranda
+    #: yalnizca titreyen bir etiket olarak dururlardi.
+    min_confidence: float = 0.35
     line_thickness: int = 2
     font_scale: float = 0.5
 
@@ -320,15 +302,11 @@ class Config:
                 "olcer. Kaput gorunuyorsa oranini girin (Maltepe icin 0.85)."
             )
 
-        if self.bev.enabled and self.camera.road_quad is None:
+        if self.bev.enabled and not self.camera.calibrated:
             warnings_found.append(
-                "bev.enabled ama camera.road_quad tanimli degil. Homografi icin yol "
-                "duzleminde dort nokta gerekiyor; 'python scripts/calibrate_bev.py' "
-                "ile secip config'e yazin."
-            )
-        elif self.camera.road_quad is not None and len(self.camera.road_quad) != 4:
-            warnings_found.append(
-                f"camera.road_quad tam olarak 4 nokta olmali, {len(self.camera.road_quad)} verildi."
+                "bev.enabled ama kamera kalibre degil. Harita ve metre cizilmeyecek, "
+                "carpisma suresi yine hesaplanacak. Kalibrasyon icin: "
+                "python scripts/calibrate_camera.py <uzun kayit>"
             )
 
         if self.video.frame_stride > 1 and self.tracking.enabled:

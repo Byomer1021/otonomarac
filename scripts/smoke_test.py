@@ -126,71 +126,56 @@ def main() -> int:
         shown_depth = f"~{det.depth:.1f}" if det.depth is not None else "gecersiz (beklenebilir)"
         return f"cihaz={estimator.device}, ham aralik {disparity.min():.2f}..{disparity.max():.2f}, ornek {shown_depth}"
 
+    def _camera():
+        from perception.config import CameraConfig
+
+        return CameraConfig(hood_top=0.85, focal=0.6, horizon=0.5, height_m=1.3)
+
     def _bev() -> str:
         from perception.bev import BEVProjector
-        from perception.config import BEVConfig, CameraConfig
         from perception.detection import Detection
+        from perception.ranging import Ranger
 
-        # Yol duzleminde makul bir yamuk: yakin kenar genis, uzak kenar dar.
-        camera = CameraConfig(
-            hood_top=0.85,
-            road_quad=[[0.41, 0.84], [0.65, 0.84], [0.58, 0.73], [0.49, 0.73]],
-        )
-        projector = BEVProjector(BEVConfig(quad_width_m=3.8, quad_depth_m=12.0), camera)
-        shape = (720, 1280)
-
-        near = Detection(xyxy=(600, 520, 700, 600), conf=0.9, cls_id=2, track_id=1)
-        far = Detection(xyxy=(630, 505, 670, 530), conf=0.9, cls_id=2, track_id=2)
-        projector.project([near, far], shape)
-
+        camera, shape = _camera(), (720, 1280)
+        # Kaput cizgisi 612. satirda. Ucuncu kutu ona dayaniyor: tekerlekleri
+        # gorunmuyor, boyu bilinmiyor, daha once de gorulmedi. Mesafe cikmamali.
+        near = Detection(xyxy=(560, 440, 700, 560), conf=0.9, cls_id=2, track_id=1)
+        far = Detection(xyxy=(630, 365, 670, 400), conf=0.9, cls_id=2, track_id=2)
+        under = Detection(xyxy=(500, 500, 800, 640), conf=0.9, cls_id=2, track_id=3)
+        Ranger(camera).update([near, far, under], shape)
         if near.bev_xy is None or far.bev_xy is None:
-            raise AssertionError(f"projeksiyon uretilemedi: {near.bev_xy}, {far.bev_xy}")
-        if not far.bev_xy[1] > near.bev_xy[1]:
-            raise AssertionError(
-                f"uzaktaki nesne daha yakin cikti: {far.bev_xy[1]:.1f} <= {near.bev_xy[1]:.1f}"
-            )
+            raise AssertionError(f"mesafe uretilemedi: {near.bev_xy}, {far.bev_xy}")
+        if not far.distance_m > near.distance_m:
+            raise AssertionError(f"uzaktaki daha yakin cikti: {far.distance_m} <= {near.distance_m}")
+        if under.distance_m is not None:
+            raise AssertionError("tekerlekleri gorunmeyen kutu icin mesafe uretildi")
 
-        # Kaputun altina dusen temas noktasi gecersiz olmali.
-        under = Detection(xyxy=(600, 640, 700, 700), conf=0.9, cls_id=2)
-        projector.project([under], shape)
-        if under.bev_xy is not None:
-            raise AssertionError("kaput altindaki kutu icin zemin konumu uretildi")
-
+        projector = BEVProjector(camera=camera)
         canvas = projector.render([near, far])
         w, h = projector.canvas_size
         if canvas.shape[:2] != (h, w):
             raise AssertionError(f"harita boyutu yanlis: {canvas.shape[:2]} != {(h, w)}")
-
-        return f"yakin {near.bev_xy[1]:.1f}m < uzak {far.bev_xy[1]:.1f}m, harita {w}x{h}"
+        return f"yakin {near.distance_m:.1f} m < uzak {far.distance_m:.1f} m, harita {w}x{h}"
 
     def _risk() -> str:
-        from perception.config import RiskConfig
         from perception.detection import Detection
+        from perception.ranging import Ranger
         from perception.risk import RiskEstimator
 
-        estimator = RiskEstimator(RiskConfig())
-        # Sabit hizla yaklasan tek nesne: 20 m'den 2 m/s ile.
-        ttc = None
-        for step in range(12):
-            det = Detection(xyxy=(600, 400, 700, 500), conf=0.9, cls_id=2, track_id=1)
-            det.bev_xy = (0.0, 20.0 - step * 2.0 * 0.1)
-            estimator.update([det], timestamp=step * 0.1)
-            ttc = det.ttc
-
-        if ttc is None:
-            raise AssertionError("duzgun yaklasan nesne icin TTC uretilmedi")
-        # 20 m'den 2 m/s: son adimda mesafe ~17.8 m, TTC ~8.9 s beklenir.
-        if not 7.0 < ttc < 11.0:
-            raise AssertionError(f"TTC beklenen araligin disinda: {ttc:.1f}s")
-
-        # Koridor disindaki nesne risk almamali.
-        side = Detection(xyxy=(600, 400, 700, 500), conf=0.9, cls_id=2, track_id=2)
-        side.bev_xy = (6.0, 10.0)
-        estimator.update([side], timestamp=2.0)
-        if side.ttc is not None:
-            raise AssertionError("guzergah disindaki nesne icin TTC uretildi")
-
-        return f"yaklasan nesne TTC {ttc:.1f}s, koridor disi elendi"
+        # 20 metreden saniyede 5 metre yaklasan otomobil. Goruntudeki boyu
+        # mesafenin tersi kadar buyuyor, bir saniye sonra carpismaya 3 saniye var.
+        ranger, estimator = Ranger(_camera()), RiskEstimator()
+        for step in range(11):
+            distance = 20.0 - 5.0 * step / 10
+            tall, bottom = 768 * 1.5 / distance, 360 + 768 * 1.3 / distance
+            det = Detection((640 - tall, bottom - tall, 640 + tall, bottom), 0.9, 2, 1)
+            ranger.update([det], (720, 1280))
+            estimator.update([det], step / 10, 1280)
+        if det.ttc is None or abs(det.ttc - 3.0) > 0.1:
+            raise AssertionError(f"beklenen sure 3.0 s, cikan {det.ttc}")
+        if abs(det.distance_m - 15.0) > 0.5:
+            raise AssertionError(f"beklenen mesafe 15 m, cikan {det.distance_m}")
+        return f"yaklasan arac {det.distance_m:.1f} m, {det.ttc:.1f} s, seviye {det.risk}"
 
     def _segment() -> str:
         from perception.config import CameraConfig, SegmentationConfig
