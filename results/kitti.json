@@ -1,0 +1,266 @@
+{
+  "dev": {
+    "mesafe": {
+      "gozlem": 822,
+      "arac": 129,
+      "zemin": {
+        "medyan_hata": 0.108,
+        "aralik": [
+          0.096,
+          0.118
+        ],
+        "yanlilik": -0.046,
+        "p90": 0.254,
+        "acik": 0.1,
+        "ortulu": 0.115,
+        "bant": {
+          "0-10": 0.046,
+          "10-20": 0.088,
+          "20-30": 0.116,
+          "30-45": 0.142,
+          "45-60": 0.146
+        }
+      },
+      "derinlik": {
+        "medyan_hata": 0.371,
+        "aralik": [
+          0.344,
+          0.391
+        ],
+        "yanlilik": 0.37,
+        "p90": 0.546,
+        "acik": 0.381,
+        "ortulu": 0.352,
+        "bant": {
+          "0-10": 0.343,
+          "10-20": 0.345,
+          "20-30": 0.4,
+          "30-45": 0.406,
+          "45-60": 0.319
+        }
+      },
+      "derinlik+yol": {
+        "medyan_hata": 0.072,
+        "aralik": [
+          0.064,
+          0.084
+        ],
+        "yanlilik": 0.037,
+        "p90": 0.194,
+        "acik": 0.071,
+        "ortulu": 0.072,
+        "bant": {
+          "0-10": 0.051,
+          "10-20": 0.07,
+          "20-30": 0.086,
+          "30-45": 0.075,
+          "45-60": 0.071
+        }
+      },
+      "v2": {
+        "medyan_hata": 0.076,
+        "aralik": [
+          0.065,
+          0.091
+        ],
+        "yanlilik": -0.025,
+        "p90": 0.192,
+        "acik": 0.065,
+        "ortulu": 0.093,
+        "bant": {
+          "0-10": 0.06,
+          "10-20": 0.076,
+          "20-30": 0.094,
+          "30-45": 0.074,
+          "45-60": 0.068
+        }
+      },
+      "bant_gozlem": {
+        "0-10": 67,
+        "10-20": 261,
+        "20-30": 191,
+        "30-45": 233,
+        "45-60": 70
+      }
+    },
+    "sure": {
+      "gozlem": 2955,
+      "arac": 116,
+      "v1": {
+        "uretilen": 0.215,
+        "oran_medyan": 0.63,
+        "yuzde20_icinde": 0.187,
+        "aralik": [
+          0.149,
+          0.23
+        ],
+        "yuzde30_icinde": 0.29,
+        "yaklasmayana_sure": 76
+      },
+      "v2": {
+        "uretilen": 0.694,
+        "oran_medyan": 1.01,
+        "yuzde20_icinde": 0.697,
+        "aralik": [
+          0.667,
+          0.728
+        ],
+        "yuzde30_icinde": 0.827,
+        "yaklasmayana_sure": 11,
+        "hiz_hatasi_medyan": 1.18
+      }
+    },
+    "uyari": {
+      "gereken_kare": 171,
+      "gereken_arac": 20,
+      "v1": {
+        "uyari_karesi": 49,
+        "kesinlik": 0.51,
+        "yakin_sayilirsa": 0.76,
+        "duyarlik": 0.15,
+        "uyarilan_arac": 6,
+        "bosuna_uyarilan_arac": 6
+      },
+      "v2": {
+        "uyari_karesi": 192,
+        "kesinlik": 0.65,
+        "yakin_sayilirsa": 0.99,
+        "duyarlik": 0.73,
+        "uyarilan_arac": 15,
+        "bosuna_uyarilan_arac": 4
+      }
+    }
+  },
+  "test": {
+    "mesafe": {
+      "gozlem": 2148,
+      "arac": 348,
+      "zemin": {
+        "medyan_hata": 0.095,
+        "aralik": [
+          0.084,
+          0.103
+        ],
+        "yanlilik": 0.004,
+        "p90": 0.271,
+        "acik": 0.08,
+        "ortulu": 0.108,
+        "bant": {
+          "0-10": 0.091,
+          "10-20": 0.066,
+          "20-30": 0.089,
+          "30-45": 0.128,
+          "45-60": 0.144
+        }
+      },
+      "derinlik": {
+        "medyan_hata": 0.337,
+        "aralik": [
+          0.322,
+          0.355
+        ],
+        "yanlilik": 0.337,
+        "p90": 0.518,
+        "acik": 0.342,
+        "ortulu": 0.328,
+        "bant": {
+          "0-10": 0.345,
+          "10-20": 0.346,
+          "20-30": 0.397,
+          "30-45": 0.289,
+          "45-60": 0.174
+        }
+      },
+      "derinlik+yol": {
+        "medyan_hata": 0.079,
+        "aralik": [
+          0.074,
+          0.085
+        ],
+        "yanlilik": 0.047,
+        "p90": 0.202,
+        "acik": 0.071,
+        "ortulu": 0.088,
+        "bant": {
+          "0-10": 0.06,
+          "10-20": 0.072,
+          "20-30": 0.09,
+          "30-45": 0.078,
+          "45-60": 0.082
+        }
+      },
+      "v2": {
+        "medyan_hata": 0.068,
+        "aralik": [
+          0.061,
+          0.077
+        ],
+        "yanlilik": -0.007,
+        "p90": 0.196,
+        "acik": 0.059,
+        "ortulu": 0.083,
+        "bant": {
+          "0-10": 0.074,
+          "10-20": 0.055,
+          "20-30": 0.058,
+          "30-45": 0.086,
+          "45-60": 0.094
+        }
+      },
+      "bant_gozlem": {
+        "0-10": 224,
+        "10-20": 632,
+        "20-30": 572,
+        "30-45": 510,
+        "45-60": 210
+      }
+    },
+    "sure": {
+      "gozlem": 8220,
+      "arac": 334,
+      "v1": {
+        "uretilen": 0.204,
+        "oran_medyan": 0.72,
+        "yuzde20_icinde": 0.237,
+        "aralik": [
+          0.207,
+          0.272
+        ],
+        "yuzde30_icinde": 0.409,
+        "yaklasmayana_sure": 118
+      },
+      "v2": {
+        "uretilen": 0.688,
+        "oran_medyan": 1.0,
+        "yuzde20_icinde": 0.692,
+        "aralik": [
+          0.672,
+          0.712
+        ],
+        "yuzde30_icinde": 0.823,
+        "yaklasmayana_sure": 25,
+        "hiz_hatasi_medyan": 1.15
+      }
+    },
+    "uyari": {
+      "gereken_kare": 253,
+      "gereken_arac": 23,
+      "v1": {
+        "uyari_karesi": 169,
+        "kesinlik": 0.28,
+        "yakin_sayilirsa": 0.64,
+        "duyarlik": 0.19,
+        "uyarilan_arac": 9,
+        "bosuna_uyarilan_arac": 5
+      },
+      "v2": {
+        "uyari_karesi": 258,
+        "kesinlik": 0.72,
+        "yakin_sayilirsa": 0.95,
+        "duyarlik": 0.74,
+        "uyarilan_arac": 20,
+        "bosuna_uyarilan_arac": 10
+      }
+    }
+  }
+}

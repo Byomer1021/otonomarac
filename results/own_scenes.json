@@ -1,0 +1,181 @@
+{
+  "kitti": {
+    "dev": {
+      "lazer": {
+        "gozlem": 1495,
+        "oran_medyan": 0.99,
+        "yuzde20_icinde": 0.6796,
+        "yuzde30_icinde": 0.8227
+      },
+      "sonradan": {
+        "gozlem": 1495,
+        "oran_medyan": 0.97,
+        "yuzde20_icinde": 0.6294,
+        "yuzde30_icinde": 0.7967
+      }
+    },
+    "test": {
+      "lazer": {
+        "gozlem": 3996,
+        "oran_medyan": 0.99,
+        "yuzde20_icinde": 0.6627,
+        "yuzde30_icinde": 0.8088
+      },
+      "sonradan": {
+        "gozlem": 3996,
+        "oran_medyan": 0.97,
+        "yuzde20_icinde": 0.6369,
+        "yuzde30_icinde": 0.7918
+      }
+    }
+  },
+  "sahne": {
+    "kuru sehir": {
+      "kare": 1800,
+      "isik": 114,
+      "arac_kare_basina": 9.0,
+      "medyan_guven": 0.65,
+      "iz": 338,
+      "delikli_iz": 0.32,
+      "guzergahta_iz": 54,
+      "guzergahta_gozlem": 1799,
+      "v1": {
+        "sure_uretilen": 411,
+        "gozlem": 350,
+        "oran_medyan": 0.73,
+        "yuzde20_icinde": 0.1743,
+        "yuzde30_icinde": 0.28
+      },
+      "v2": {
+        "sure_uretilen": 1084,
+        "gozlem": 4794,
+        "oran_medyan": 0.94,
+        "yuzde20_icinde": 0.5021,
+        "yuzde30_icinde": 0.6867,
+        "uyarilan_arac": 26,
+        "dakikada_uyari": 26.0
+      }
+    },
+    "kuru kirsal": {
+      "kare": 600,
+      "isik": 132,
+      "arac_kare_basina": 0.3,
+      "medyan_guven": 0.88,
+      "iz": 5,
+      "delikli_iz": 0.0,
+      "guzergahta_iz": 0,
+      "guzergahta_gozlem": 0,
+      "v1": {
+        "sure_uretilen": 0,
+        "gozlem": 0
+      },
+      "v2": {
+        "sure_uretilen": 0,
+        "gozlem": 24,
+        "oran_medyan": 1.1,
+        "yuzde20_icinde": 0.7083,
+        "yuzde30_icinde": 0.7917,
+        "uyarilan_arac": 0,
+        "dakikada_uyari": 0.0
+      }
+    },
+    "yagmur, acik yol": {
+      "kare": 600,
+      "isik": 129,
+      "arac_kare_basina": 7.6,
+      "medyan_guven": 0.78,
+      "iz": 80,
+      "delikli_iz": 0.35,
+      "guzergahta_iz": 2,
+      "guzergahta_gozlem": 623,
+      "v1": {
+        "sure_uretilen": 54,
+        "gozlem": 50,
+        "oran_medyan": 0.38,
+        "yuzde20_icinde": 0.0,
+        "yuzde30_icinde": 0.06
+      },
+      "v2": {
+        "sure_uretilen": 0,
+        "gozlem": 207,
+        "oran_medyan": 0.72,
+        "yuzde20_icinde": 0.4493,
+        "yuzde30_icinde": 0.5121,
+        "uyarilan_arac": 0,
+        "dakikada_uyari": 0.0
+      }
+    },
+    "yagmur, sis": {
+      "kare": 600,
+      "isik": 128,
+      "arac_kare_basina": 5.8,
+      "medyan_guven": 0.56,
+      "iz": 113,
+      "delikli_iz": 0.23,
+      "guzergahta_iz": 15,
+      "guzergahta_gozlem": 852,
+      "v1": {
+        "sure_uretilen": 8,
+        "gozlem": 6
+      },
+      "v2": {
+        "sure_uretilen": 38,
+        "gozlem": 98,
+        "oran_medyan": 0.86,
+        "yuzde20_icinde": 0.4796,
+        "yuzde30_icinde": 0.6122,
+        "uyarilan_arac": 1,
+        "dakikada_uyari": 3.0
+      }
+    },
+    "gece, otoyol": {
+      "kare": 600,
+      "isik": 28,
+      "arac_kare_basina": 4.7,
+      "medyan_guven": 0.69,
+      "iz": 64,
+      "delikli_iz": 0.47,
+      "guzergahta_iz": 9,
+      "guzergahta_gozlem": 687,
+      "v1": {
+        "sure_uretilen": 5,
+        "gozlem": 0
+      },
+      "v2": {
+        "sure_uretilen": 17,
+        "gozlem": 143,
+        "oran_medyan": 1.1,
+        "yuzde20_icinde": 0.3217,
+        "yuzde30_icinde": 0.4336,
+        "uyarilan_arac": 0,
+        "dakikada_uyari": 0.0
+      }
+    },
+    "gece, sehir": {
+      "kare": 600,
+      "isik": 16,
+      "arac_kare_basina": 5.4,
+      "medyan_guven": 0.53,
+      "iz": 46,
+      "delikli_iz": 0.37,
+      "guzergahta_iz": 20,
+      "guzergahta_gozlem": 662,
+      "v1": {
+        "sure_uretilen": 79,
+        "gozlem": 46,
+        "oran_medyan": -0.71,
+        "yuzde20_icinde": 0.0652,
+        "yuzde30_icinde": 0.1087
+      },
+      "v2": {
+        "sure_uretilen": 91,
+        "gozlem": 308,
+        "oran_medyan": 0.74,
+        "yuzde20_icinde": 0.2045,
+        "yuzde30_icinde": 0.461,
+        "uyarilan_arac": 6,
+        "dakikada_uyari": 18.0
+      }
+    }
+  }
+}
